@@ -1,0 +1,6 @@
+{
+  "name": "Kwadjo : L'Ombre des Pandals",
+  "description": "Jeu de combat 3D réaliste à l'épée en 10 chapitres. Incarnez Kwadjo face au clan des Pandals et affrontez Atamaro pour récupérer le trésor ancestral.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
