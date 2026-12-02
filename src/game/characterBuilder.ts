@@ -353,18 +353,20 @@ export function buildHumanoidCharacter(opts: CharacterBuildOptions): HumanoidRig
   const accentClothColor = isKwadjo ? 0x96241b : isFinal ? 0x881313 : isBoss ? 0x9a3412 : 0x6b2210;
 
   const skinMat = registerMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       map: getSkinTexture(skinColor, isKwadjo),
-      roughness: 0.62,
-      metalness: 0.04,
+      roughness: 0.56,
+      metalness: 0.02,
+      clearcoat: 0.32,
+      clearcoatRoughness: 0.36,
     })
   );
 
   const lipMat = registerMat(
     new THREE.MeshStandardMaterial({
       color: new THREE.Color(skinColor).multiplyScalar(0.78),
-      roughness: 0.65,
+      roughness: 0.55,
       metalness: 0.0,
     })
   );
@@ -372,7 +374,7 @@ export function buildHumanoidCharacter(opts: CharacterBuildOptions): HumanoidRig
   const tunicMat = registerMat(
     new THREE.MeshStandardMaterial({
       color: tunicColor,
-      roughness: 0.86,
+      roughness: 0.82,
       metalness: 0.06,
       map: opts.armorAlbedo ?? null,
       bumpMap: opts.fabricBump ?? null,
@@ -382,19 +384,23 @@ export function buildHumanoidCharacter(opts: CharacterBuildOptions): HumanoidRig
   );
 
   const leatherMat = registerMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: leatherColor,
-      roughness: 0.58,
+      roughness: 0.46,
       metalness: 0.1,
+      clearcoat: 0.38,
+      clearcoatRoughness: 0.3,
       map: opts.armorAlbedo ?? null,
     })
   );
 
   const armorMat = registerMat(
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       color: armorColor,
-      roughness: isKwadjo || isFinal ? 0.28 : 0.42,
-      metalness: isKwadjo || isFinal ? 0.85 : 0.72,
+      roughness: isKwadjo || isFinal ? 0.22 : 0.34,
+      metalness: isKwadjo || isFinal ? 0.88 : 0.76,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.18,
       map: opts.armorAlbedo ?? null,
       roughnessMap: opts.steelRoughness ?? null,
     })
@@ -403,7 +409,7 @@ export function buildHumanoidCharacter(opts: CharacterBuildOptions): HumanoidRig
   const accentMat = registerMat(
     new THREE.MeshStandardMaterial({
       color: accentClothColor,
-      roughness: 0.88,
+      roughness: 0.84,
       metalness: 0.02,
       bumpMap: opts.fabricBump ?? null,
       bumpScale: 0.018,
@@ -412,10 +418,12 @@ export function buildHumanoidCharacter(opts: CharacterBuildOptions): HumanoidRig
   );
 
   const steelMat = registerMat(
-    new THREE.MeshStandardMaterial({
-      color: isFinal ? 0xffe4a0 : 0xdde3ec,
-      roughness: 0.2,
-      metalness: 0.92,
+    new THREE.MeshPhysicalMaterial({
+      color: isFinal ? 0xffe4a0 : 0xe2e8f0,
+      roughness: 0.14,
+      metalness: 0.94,
+      clearcoat: 0.75,
+      clearcoatRoughness: 0.12,
       roughnessMap: opts.steelRoughness ?? null,
     })
   );
@@ -910,31 +918,48 @@ export interface PoseAnimationState {
   telegraphIntensity: number;
 }
 
-export function animateHumanoid(rig: HumanoidRig, state: PoseAnimationState, dt: number) {
-  const lerpAlpha = 1 - Math.exp(-16 * dt);
+function easeOutCubic(x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  return 1 - Math.pow(1 - t, 3);
+}
 
-  let hipsY = 0.96;
+function easeInOutQuad(x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+}
+
+export function animateHumanoid(rig: HumanoidRig, state: PoseAnimationState, dt: number) {
+  const isSnapPose =
+    state.pose.startsWith('attack_') ||
+    state.pose === 'hurt' ||
+    state.pose === 'dodge' ||
+    state.pose === 'guard';
+  const lerpAlpha = 1 - Math.exp((isSnapPose ? -22 : -14) * dt);
+
+  let hipsY = 0.94;
   let hipsRotX = 0;
+  let hipsRotY = 0;
   let hipsRotZ = 0;
-  let torsoRotX = 0.05;
+  let torsoRotX = 0.08;
   let torsoRotY = 0;
+  let torsoRotZ = 0;
   let headRotX = 0;
   let headRotY = 0;
 
-  let lShX = 0.15;
-  let lShZ = 0.18;
-  let lElX = -0.45;
+  let lShX = 0.12;
+  let lShZ = 0.22;
+  let lElX = -0.58;
 
-  let rShX = -0.25;
-  let rShZ = -0.22;
-  let rElX = -0.65;
+  let rShX = -0.3;
+  let rShZ = -0.24;
+  let rElX = -0.74;
   let wpnRotX = Math.PI * 0.44;
   let wpnRotZ = 0;
 
-  let lHipX = -0.08;
-  let lKneeX = 0.15;
-  let rHipX = 0.08;
-  let rKneeX = 0.15;
+  let lHipX = -0.14;
+  let lKneeX = 0.24;
+  let rHipX = 0.16;
+  let rKneeX = 0.2;
   let capeRotX = 0.12;
   let glowOpacity = 0;
 
@@ -942,205 +967,400 @@ export function animateHumanoid(rig: HumanoidRig, state: PoseAnimationState, dt:
 
   switch (state.pose) {
     case 'showcase': {
-      const breath = Math.sin(state.time * 2.1);
-      hipsY = 0.96 + breath * 0.014;
-      torsoRotY = -0.24;
-      headRotY = 0.24;
-      rShX = -0.32 + breath * 0.04;
-      rShZ = -0.62;
-      rElX = -0.58;
+      const breath = Math.sin(state.time * 2.0);
+      const sway = Math.sin(state.time * 1.15);
+      hipsY = 0.94 + breath * 0.012;
+      hipsRotY = 0.14 + sway * 0.03;
+      torsoRotX = 0.06 + breath * 0.025;
+      torsoRotY = -0.32;
+      headRotY = 0.2;
+      headRotX = -0.04 + breath * 0.015;
+      rShX = -0.3 + breath * 0.04;
+      rShZ = -0.58;
+      rElX = -0.62;
       wpnRotX = Math.PI * 0.44;
-      wpnRotZ = -0.28;
-      lShX = 0.18;
-      lShZ = 0.24;
-      lElX = -0.55;
+      wpnRotZ = -0.26;
+      lShX = 0.16;
+      lShZ = 0.26;
+      lElX = -0.58;
       lHipX = -0.18;
-      lKneeX = 0.28;
+      lKneeX = 0.3;
       rHipX = 0.22;
       rKneeX = 0.16;
-      capeRotX = 0.18 + Math.sin(state.time * 2.7) * 0.08;
+      capeRotX = 0.18 + Math.sin(state.time * 2.7) * 0.07;
       break;
     }
     case 'idle': {
-      const breath = Math.sin(state.time * 3.0);
-      hipsY = 0.94 + breath * 0.016;
-      torsoRotX = 0.11;
-      torsoRotY = -0.18;
-      headRotY = 0.18;
-      rShX = -0.45 + breath * 0.05;
-      rShZ = -0.28;
-      rElX = -0.82;
-      lShX = -0.22;
-      lShZ = 0.3;
-      lElX = -0.75;
-      lHipX = -0.22;
-      lKneeX = 0.34;
-      rHipX = 0.24;
-      rKneeX = 0.2;
-      capeRotX = 0.15 + Math.sin(state.time * 3.2) * 0.06;
+      // Grounded athletic swordfighter guard stance with subtle weight shift & breathing
+      const breath = Math.sin(state.time * 3.1);
+      const shift = Math.sin(state.time * 1.55);
+      hipsY = 0.91 + breath * 0.014;
+      hipsRotY = 0.22 + shift * 0.04;
+      hipsRotZ = shift * 0.025;
+      torsoRotX = 0.14 + breath * 0.025;
+      torsoRotY = -0.34 - shift * 0.03;
+      headRotY = 0.14;
+      headRotX = -0.06;
+      rShX = -0.48 + breath * 0.045;
+      rShZ = -0.22;
+      rElX = -0.92;
+      wpnRotX = Math.PI * 0.38;
+      wpnRotZ = 0.12;
+      lShX = -0.32 + shift * 0.04;
+      lShZ = 0.34;
+      lElX = -0.88;
+      lHipX = -0.28 + shift * 0.03;
+      lKneeX = 0.42;
+      rHipX = 0.26 - shift * 0.03;
+      rKneeX = 0.28;
+      capeRotX = 0.16 + Math.sin(state.time * 3.4) * 0.05;
       break;
     }
     case 'run': {
+      // Natural human sprint biomechanics:
+      // double-frequency vertical stride impulse, opposite hip/torso counter-rotation,
+      // bent-elbow athletic arm pump, knee drive & push-off extension.
       const s = Math.sin(state.walkPhase);
       const c = Math.cos(state.walkPhase);
-      hipsY = 0.93 + Math.abs(c) * 0.065;
-      torsoRotX = 0.24;
-      torsoRotY = s * 0.18;
-      lHipX = s * 0.78;
-      lKneeX = Math.max(0.08, -c * 0.85 + 0.25);
-      rHipX = -s * 0.78;
-      rKneeX = Math.max(0.08, c * 0.85 + 0.25);
-      lShX = -s * 0.65;
-      lElX = -0.8;
-      rShX = s * 0.45 - 0.35;
-      rShZ = -0.3;
-      rElX = -0.7;
-      wpnRotX = Math.PI * 0.52;
-      capeRotX = 0.55 + Math.sin(state.time * 10) * 0.14;
+      const doubleBounce = Math.abs(c);
+
+      hipsY = 0.89 + doubleBounce * 0.078;
+      hipsRotX = 0.12;
+      hipsRotY = s * 0.22;
+      hipsRotZ = c * 0.045;
+
+      torsoRotX = 0.28 + (1 - doubleBounce) * 0.04;
+      torsoRotY = -s * 0.26; // Counter-rotates against pelvis naturally
+      torsoRotZ = -c * 0.04;
+      headRotX = -0.24; // Keeps gaze level ahead despite forward torso lean
+      headRotY = s * 0.06;
+
+      // Legs: knee bends deeply on forward swing recovery, extends on push-off
+      lHipX = s * 0.86;
+      lKneeX = s > 0 ? 0.18 + s * 0.28 : 0.24 + (-s) * 0.95;
+      rHipX = -s * 0.86;
+      rKneeX = -s > 0 ? 0.18 + (-s) * 0.28 : 0.24 + s * 0.95;
+
+      // Arms swing opposite legs; right arm keeps blade angled safely back-right
+      lShX = -s * 0.78 + 0.1;
+      lShZ = 0.22;
+      lElX = -1.18 + Math.max(0, s) * 0.25;
+
+      rShX = s * 0.56 - 0.28;
+      rShZ = -0.34;
+      rElX = -1.02;
+      wpnRotX = Math.PI * 0.54;
+      wpnRotZ = -0.22;
+
+      capeRotX = 0.58 + doubleBounce * 0.14;
       break;
     }
     case 'attack_light_1': {
-      const swing = p < 0.25 ? -p * 4 : Math.sin(Math.min(1, (p - 0.25) / 0.55) * Math.PI);
-      torsoRotX = 0.22;
-      torsoRotY = p < 0.25 ? -0.65 : -0.65 + Math.min(1, (p - 0.25) / 0.45) * 1.45;
-      rShX = -1.1 + swing * 0.4;
-      rShZ = p < 0.25 ? -0.9 : 0.65;
-      rElX = -0.35;
-      wpnRotX = Math.PI * 0.6;
-      wpnRotZ = 0.45;
-      lShX = 0.35;
-      lShZ = 0.45;
-      lHipX = -0.4;
-      lKneeX = 0.55;
-      rHipX = 0.35;
-      glowOpacity = p > 0.2 && p < 0.72 ? 0.75 : 0;
-      capeRotX = 0.45;
+      // Right-to-left diagonal forehand slash: 3-phase kinetic chain (coil -> whip -> follow-through)
+      if (p < 0.22) {
+        const w = easeInOutQuad(p / 0.22);
+        hipsY = 0.92 - w * 0.05;
+        hipsRotY = -0.28 * w;
+        torsoRotX = 0.08;
+        torsoRotY = -0.62 * w;
+        headRotY = 0.45 * w;
+        rShX = -0.55 - w * 0.72;
+        rShZ = -0.25 - w * 0.75;
+        rElX = -1.05 + w * 0.35;
+        lShX = -0.15 + w * 0.45;
+        lShZ = 0.4;
+        lElX = -0.85;
+        lHipX = -0.25;
+        lKneeX = 0.44;
+        rHipX = 0.28;
+        rKneeX = 0.36;
+      } else if (p < 0.56) {
+        const s = easeOutCubic((p - 0.22) / 0.34);
+        hipsY = 0.87 - Math.sin(s * Math.PI) * 0.05;
+        hipsRotY = -0.28 + s * 0.78;
+        torsoRotX = 0.18 + s * 0.18;
+        torsoRotY = -0.62 + s * 1.48;
+        torsoRotZ = -0.1 * s;
+        headRotY = 0.45 - s * 0.72;
+        rShX = -1.27 + s * 0.48;
+        rShZ = -1.0 + s * 1.72;
+        rElX = -0.7 + s * 0.44;
+        wpnRotX = Math.PI * 0.56;
+        wpnRotZ = 0.52 * s;
+        lShX = 0.3 + s * 0.22;
+        lShZ = 0.5;
+        lElX = -0.65;
+        lHipX = -0.48;
+        lKneeX = 0.68;
+        rHipX = 0.42;
+        rKneeX = 0.26;
+        glowOpacity = 0.85;
+      } else {
+        const r = easeOutCubic((p - 0.56) / 0.44);
+        hipsY = THREE.MathUtils.lerp(0.87, 0.91, r);
+        hipsRotY = THREE.MathUtils.lerp(0.5, 0.2, r);
+        torsoRotX = THREE.MathUtils.lerp(0.36, 0.14, r);
+        torsoRotY = THREE.MathUtils.lerp(0.86, -0.25, r);
+        rShX = THREE.MathUtils.lerp(-0.79, -0.45, r);
+        rShZ = THREE.MathUtils.lerp(0.72, -0.22, r);
+        rElX = THREE.MathUtils.lerp(-0.26, -0.88, r);
+        wpnRotX = THREE.MathUtils.lerp(Math.PI * 0.56, Math.PI * 0.4, r);
+        wpnRotZ = THREE.MathUtils.lerp(0.52, 0.1, r);
+        lHipX = THREE.MathUtils.lerp(-0.48, -0.24, r);
+        lKneeX = THREE.MathUtils.lerp(0.68, 0.38, r);
+        rHipX = THREE.MathUtils.lerp(0.42, 0.24, r);
+        glowOpacity = (1 - r) * 0.45;
+      }
+      capeRotX = 0.46;
       break;
     }
     case 'attack_light_2': {
-      const t = Math.min(1, p / 0.65);
-      torsoRotX = 0.24;
-      torsoRotY = 0.75 - t * 1.5;
-      rShX = -0.95;
-      rShZ = 0.75 - t * 1.65;
-      rElX = -0.3;
-      wpnRotX = Math.PI * 0.55;
-      wpnRotZ = -0.5;
-      lHipX = 0.3;
-      rHipX = -0.38;
-      rKneeX = 0.5;
-      glowOpacity = p > 0.15 && p < 0.75 ? 0.78 : 0;
-      capeRotX = 0.48;
+      // Backhand horizontal riposte flowing directly from strike 1 follow-through
+      if (p < 0.2) {
+        const w = easeInOutQuad(p / 0.2);
+        hipsY = 0.89;
+        hipsRotY = 0.45 * w;
+        torsoRotX = 0.22;
+        torsoRotY = 0.72;
+        rShX = -0.9;
+        rShZ = 0.78;
+        rElX = -0.45;
+        wpnRotZ = -0.42;
+      } else if (p < 0.58) {
+        const s = easeOutCubic((p - 0.2) / 0.38);
+        hipsY = 0.86;
+        hipsRotY = 0.45 - s * 0.92;
+        torsoRotX = 0.24;
+        torsoRotY = 0.72 - s * 1.56;
+        torsoRotZ = 0.12 * s;
+        headRotY = -0.3 + s * 0.55;
+        rShX = -0.92 - s * 0.18;
+        rShZ = 0.78 - s * 1.78;
+        rElX = -0.45 + s * 0.24;
+        wpnRotX = Math.PI * 0.54;
+        wpnRotZ = -0.58;
+        lShX = 0.25;
+        lShZ = 0.45;
+        lHipX = 0.34;
+        rHipX = -0.44;
+        rKneeX = 0.58;
+        glowOpacity = 0.88;
+      } else {
+        const r = easeOutCubic((p - 0.58) / 0.42);
+        hipsY = THREE.MathUtils.lerp(0.86, 0.91, r);
+        hipsRotY = THREE.MathUtils.lerp(-0.47, 0.2, r);
+        torsoRotY = THREE.MathUtils.lerp(-0.84, -0.25, r);
+        rShZ = THREE.MathUtils.lerp(-1.0, -0.22, r);
+        rElX = THREE.MathUtils.lerp(-0.21, -0.88, r);
+        wpnRotZ = THREE.MathUtils.lerp(-0.58, 0.1, r);
+        lHipX = THREE.MathUtils.lerp(0.34, -0.24, r);
+        rHipX = THREE.MathUtils.lerp(-0.44, 0.24, r);
+        glowOpacity = (1 - r) * 0.45;
+      }
+      capeRotX = 0.5;
       break;
     }
     case 'attack_light_3': {
-      const t = Math.min(1, p / 0.6);
-      hipsY = 0.86;
-      torsoRotX = 0.38;
-      torsoRotY = -0.8 + t * 1.6;
-      rShX = -1.65 + t * 1.45;
-      rShZ = -0.4 + t * 0.75;
-      rElX = -0.2;
-      wpnRotX = Math.PI * 0.62;
-      lHipX = -0.58;
-      lKneeX = 0.8;
-      rHipX = 0.52;
-      glowOpacity = p > 0.18 && p < 0.78 ? 0.9 : 0;
-      capeRotX = 0.62;
+      // Finisher stepping lunge + rotating cleave
+      if (p < 0.24) {
+        const w = easeInOutQuad(p / 0.24);
+        hipsY = 0.92 - w * 0.08;
+        hipsRotY = -0.4 * w;
+        torsoRotX = -0.05;
+        torsoRotY = -0.85 * w;
+        rShX = -1.65 * w;
+        rShZ = -0.48;
+        rElX = -0.65;
+        lHipX = -0.3;
+        lKneeX = 0.52;
+      } else if (p < 0.62) {
+        const s = easeOutCubic((p - 0.24) / 0.38);
+        hipsY = 0.82;
+        hipsRotX = 0.12;
+        hipsRotY = -0.4 + s * 0.95;
+        torsoRotX = 0.42;
+        torsoRotY = -0.85 + s * 1.72;
+        headRotX = -0.25;
+        rShX = -1.65 + s * 1.48;
+        rShZ = -0.48 + s * 1.02;
+        rElX = -0.65 + s * 0.45;
+        wpnRotX = Math.PI * 0.62;
+        lShX = 0.48;
+        lShZ = 0.45;
+        lHipX = -0.64;
+        lKneeX = 0.88;
+        rHipX = 0.56;
+        rKneeX = 0.22;
+        glowOpacity = 0.95;
+      } else {
+        const r = easeOutCubic((p - 0.62) / 0.38);
+        hipsY = THREE.MathUtils.lerp(0.82, 0.91, r);
+        hipsRotY = THREE.MathUtils.lerp(0.55, 0.2, r);
+        torsoRotX = THREE.MathUtils.lerp(0.42, 0.14, r);
+        torsoRotY = THREE.MathUtils.lerp(0.87, -0.25, r);
+        rShX = THREE.MathUtils.lerp(-0.17, -0.45, r);
+        rShZ = THREE.MathUtils.lerp(0.54, -0.22, r);
+        lHipX = THREE.MathUtils.lerp(-0.64, -0.24, r);
+        lKneeX = THREE.MathUtils.lerp(0.88, 0.38, r);
+        rHipX = THREE.MathUtils.lerp(0.56, 0.24, r);
+        glowOpacity = (1 - r) * 0.5;
+      }
+      capeRotX = 0.65;
       break;
     }
     case 'attack_heavy': {
-      if (p < 0.38) {
-        const w = p / 0.38;
-        hipsY = 0.96 + w * 0.22;
-        torsoRotX = -0.25 * w;
-        rShX = -2.5 * w;
-        rElX = -0.4;
-        lShX = -2.1 * w;
-        lElX = -0.5;
+      // Two-handed overhead coil with leg load -> explosive downward cleave -> heavy ground settle
+      if (p < 0.36) {
+        const w = easeInOutQuad(p / 0.36);
+        hipsY = 0.94 + w * 0.14;
+        hipsRotX = -0.08 * w;
+        hipsRotY = -0.22 * w;
+        torsoRotX = -0.32 * w;
+        torsoRotY = -0.26 * w;
+        headRotX = 0.14 * w;
+        rShX = -2.45 * w;
+        rShZ = -0.18 * w;
+        rElX = -0.48;
+        lShX = -2.05 * w;
+        lShZ = 0.22 * w;
+        lElX = -0.58;
+        wpnRotX = Math.PI * 0.42;
+        lHipX = -0.28;
+        lKneeX = 0.46;
+        rHipX = 0.32;
+        rKneeX = 0.36;
+      } else if (p < 0.66) {
+        const s = easeOutCubic((p - 0.36) / 0.3);
+        hipsY = 1.08 - s * 0.29;
+        hipsRotX = -0.08 + s * 0.26;
+        hipsRotY = -0.22 + s * 0.54;
+        torsoRotX = -0.32 + s * 0.82;
+        torsoRotY = -0.26 + s * 0.62;
+        headRotX = -0.28 * s;
+        rShX = -2.45 + s * 2.28;
+        rShZ = -0.18 + s * 0.35;
+        rElX = -0.48 + s * 0.26;
+        lShX = -2.05 + s * 2.15;
+        lElX = -0.58 + s * 0.2;
+        wpnRotX = Math.PI * 0.6;
+        lHipX = -0.56;
+        lKneeX = 0.78;
+        rHipX = 0.52;
+        rKneeX = 0.26;
+        glowOpacity = 0.96;
       } else {
-        const s = Math.min(1, (p - 0.38) / 0.34);
-        hipsY = 1.18 - s * 0.32;
-        torsoRotX = -0.25 + s * 0.72;
-        rShX = -2.5 + s * 2.15;
-        rElX = -0.25;
-        lShX = -2.1 + s * 1.9;
-        wpnRotX = Math.PI * 0.58;
-        glowOpacity = p < 0.78 ? 0.95 : 0;
+        const r = easeOutCubic((p - 0.66) / 0.34);
+        hipsY = THREE.MathUtils.lerp(0.79, 0.91, r);
+        hipsRotX = THREE.MathUtils.lerp(0.18, 0, r);
+        hipsRotY = THREE.MathUtils.lerp(0.32, 0.2, r);
+        torsoRotX = THREE.MathUtils.lerp(0.5, 0.14, r);
+        torsoRotY = THREE.MathUtils.lerp(0.36, -0.25, r);
+        rShX = THREE.MathUtils.lerp(-0.17, -0.45, r);
+        lShX = THREE.MathUtils.lerp(0.1, -0.3, r);
+        lHipX = THREE.MathUtils.lerp(-0.56, -0.24, r);
+        lKneeX = THREE.MathUtils.lerp(0.78, 0.38, r);
+        rHipX = THREE.MathUtils.lerp(0.52, 0.24, r);
+        glowOpacity = (1 - r) * 0.45;
       }
-      lHipX = -0.45;
-      lKneeX = 0.65;
-      rHipX = 0.42;
-      capeRotX = 0.72;
+      capeRotX = 0.74;
       break;
     }
     case 'guard': {
-      hipsY = 0.88;
-      torsoRotX = 0.14;
-      torsoRotY = -0.28;
-      rShX = -1.05;
-      rShZ = 0.42;
-      rElX = -1.05;
-      wpnRotX = Math.PI * 0.2;
-      wpnRotZ = 0.85;
-      lShX = -0.75;
-      lShZ = 0.2;
-      lElX = -1.1;
-      lHipX = -0.28;
-      lKneeX = 0.45;
-      rHipX = 0.28;
-      rKneeX = 0.32;
+      // Compact braced defensive crouch with off-hand forearm supporting blade spine
+      const breath = Math.sin(state.time * 4.2) * 0.01;
+      hipsY = 0.84 + breath;
+      hipsRotY = 0.28;
+      torsoRotX = 0.18;
+      torsoRotY = -0.36;
+      headRotX = -0.1;
+      headRotY = 0.12;
+      rShX = -1.08;
+      rShZ = 0.46;
+      rElX = -1.08;
+      wpnRotX = Math.PI * 0.18;
+      wpnRotZ = 0.88;
+      lShX = -0.82;
+      lShZ = 0.24;
+      lElX = -1.16;
+      lHipX = -0.36;
+      lKneeX = 0.56;
+      rHipX = 0.32;
+      rKneeX = 0.42;
       break;
     }
     case 'dodge': {
-      hipsY = 0.74;
-      hipsRotX = 0.45;
-      torsoRotX = 0.55;
-      rShX = 0.55;
-      lShX = 0.55;
-      lHipX = -0.65;
-      lKneeX = 0.95;
-      rHipX = 0.35;
-      rKneeX = 0.75;
-      capeRotX = 0.85;
+      // Low athletic sprint dash / evasive lunge
+      const arc = Math.sin(p * Math.PI);
+      hipsY = 0.76 - arc * 0.08;
+      hipsRotX = 0.42;
+      hipsRotY = 0.18;
+      torsoRotX = 0.52;
+      headRotX = -0.36;
+      rShX = 0.62;
+      rShZ = -0.32;
+      rElX = -0.65;
+      lShX = 0.52;
+      lShZ = 0.32;
+      lElX = -0.95;
+      lHipX = -0.72;
+      lKneeX = 1.02;
+      rHipX = 0.44;
+      rKneeX = 0.78;
+      capeRotX = 0.88;
       break;
     }
     case 'telegraph': {
-      const pulse = Math.sin(state.time * 18) * 0.06;
-      hipsY = 0.89;
+      // Visibly coiled heavy strike preparation with human breathing tension
+      const tremor = Math.sin(state.time * 22) * 0.045;
+      hipsY = 0.86;
+      hipsRotY = -0.26;
       torsoRotX = -0.14;
-      torsoRotY = -0.55;
-      rShX = -2.15 + pulse;
-      rShZ = -0.55;
-      rElX = -0.45;
-      lShX = -0.4;
-      lShZ = 0.45;
-      lHipX = -0.3;
-      lKneeX = 0.48;
-      rHipX = 0.32;
+      torsoRotY = -0.58;
+      headRotY = 0.62;
+      rShX = -2.18 + tremor;
+      rShZ = -0.56;
+      rElX = -0.52;
+      lShX = -0.48;
+      lShZ = 0.46;
+      lElX = -0.92;
+      lHipX = -0.34;
+      lKneeX = 0.52;
+      rHipX = 0.36;
+      rKneeX = 0.34;
       break;
     }
     case 'hurt': {
-      hipsY = 0.9;
-      torsoRotX = -0.38;
-      headRotX = -0.3;
-      rShX = 0.25;
-      rShZ = -0.6;
-      lShX = 0.25;
-      lShZ = 0.6;
+      // Realistic impact recoil with neck/head snap lag and knee buckle
+      hipsY = 0.87;
+      hipsRotX = -0.14;
+      hipsRotY = 0.16;
+      torsoRotX = -0.42;
+      torsoRotY = -0.22;
+      torsoRotZ = -0.12;
+      headRotX = -0.38;
+      rShX = 0.28;
+      rShZ = -0.68;
+      lShX = 0.28;
+      lShZ = 0.68;
+      lHipX = -0.24;
+      lKneeX = 0.46;
+      rHipX = 0.18;
+      rKneeX = 0.38;
       break;
     }
     case 'ko': {
-      const fall = Math.min(1, p * 1.4);
-      hipsY = 0.96 - fall * 0.78;
+      const fall = easeOutCubic(Math.min(1, p * 1.35));
+      hipsY = 0.94 - fall * 0.77;
       hipsRotX = -fall * (Math.PI * 0.48);
-      hipsRotZ = fall * 0.22;
+      hipsRotZ = fall * 0.24;
+      torsoRotX = fall * 0.14;
+      headRotX = -fall * 0.22;
       rShX = -0.4;
-      rShZ = -0.8;
+      rShZ = -0.82;
       lShX = -0.3;
-      lShZ = 0.8;
-      lKneeX = 0.2;
-      rKneeX = 0.35;
+      lShZ = 0.82;
+      lKneeX = 0.22;
+      rKneeX = 0.38;
       capeRotX = 0.05;
       break;
     }
@@ -1148,10 +1368,16 @@ export function animateHumanoid(rig: HumanoidRig, state: PoseAnimationState, dt:
 
   rig.hips.position.y = THREE.MathUtils.lerp(rig.hips.position.y, hipsY, lerpAlpha);
   rig.hips.rotation.x = THREE.MathUtils.lerp(rig.hips.rotation.x, hipsRotX, lerpAlpha);
+  rig.hips.rotation.y = THREE.MathUtils.lerp(rig.hips.rotation.y, hipsRotY, lerpAlpha);
   rig.hips.rotation.z = THREE.MathUtils.lerp(rig.hips.rotation.z, hipsRotZ, lerpAlpha);
 
   rig.torso.rotation.x = THREE.MathUtils.lerp(rig.torso.rotation.x, torsoRotX, lerpAlpha);
   rig.torso.rotation.y = THREE.MathUtils.lerp(rig.torso.rotation.y, torsoRotY, lerpAlpha);
+  rig.torso.rotation.z = THREE.MathUtils.lerp(rig.torso.rotation.z, torsoRotZ, lerpAlpha);
+
+  // Subtle ribcage breathing depth
+  const chestPulse = 1 + Math.sin(state.time * 3.1) * 0.016;
+  rig.chest.scale.set(1, 1, chestPulse);
 
   rig.head.rotation.x = THREE.MathUtils.lerp(rig.head.rotation.x, headRotX, lerpAlpha);
   rig.head.rotation.y = THREE.MathUtils.lerp(rig.head.rotation.y, headRotY, lerpAlpha);

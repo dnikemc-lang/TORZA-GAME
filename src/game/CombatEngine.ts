@@ -118,12 +118,16 @@ export class CombatEngine {
   private enemies: EnemyActor[] = [];
   private nextEnemyId = 1;
 
-  // Pooled particle system & drifting atmospheric embers
+  // Pooled particle system, rainstorm streaks, puddle ripples & surreal wisps
   private particleMesh: THREE.InstancedMesh;
   private particles: ParticleSlot[] = [];
   private particleCursor = 0;
   private emberMesh: THREE.InstancedMesh;
   private emberSeeds: Array<{ angle: number; radius: number; yOffset: number; speed: number; scale: number }> = [];
+  private rainMesh: THREE.InstancedMesh;
+  private rainSeeds: Array<{ x: number; y: number; z: number; speed: number; len: number }> = [];
+  private rippleMesh: THREE.InstancedMesh;
+  private rippleSeeds: Array<{ x: number; z: number; phase: number; speed: number }> = [];
 
   // Game state
   private phase: GamePhase = 'title';
@@ -141,6 +145,7 @@ export class CombatEngine {
   private playerStamina = 100;
   private playerMaxStamina = 100;
   private playerWalkPhase = 0;
+  private lastFootstepStep = 0;
   private playerHitFlash = 0;
 
   private playerAction: 'none' | 'attack_light' | 'attack_heavy' | 'dodge' | 'hurt' = 'none';
@@ -172,6 +177,7 @@ export class CombatEngine {
   // Timing & juice
   private hitstopTimer = 0;
   private trauma = 0;
+  private fovPunch = 0;
   private totalTime = 0;
   private lastTimestamp = 0;
   private hudSyncAccum = 0;
@@ -179,8 +185,8 @@ export class CombatEngine {
   private disposed = false;
 
   // Camera smoothing
-  private camPos = new THREE.Vector3(0, 4.5, 13);
-  private camTarget = new THREE.Vector3(0, 1.3, 0);
+  private camPos = new THREE.Vector3(0, 3.6, 10.5);
+  private camTarget = new THREE.Vector3(0, 1.25, 0);
 
   // Keyboard input state
   private keys = new Set<string>();
@@ -226,11 +232,11 @@ export class CombatEngine {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    // PS2 God of War chiaroscuro 3-point lighting rig (deep cool shadows, hot fiery key, bright steel rim)
-    this.hemiLight = new THREE.HemisphereLight(0x476285, 0x1c100a, 0.62);
+    // Photorealistic storm lighting: cool rain-cloud sky vs damp earth, warm torch key, moonlight rim
+    this.hemiLight = new THREE.HemisphereLight(0x6486ad, 0x161418, 0.72);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xffb454, 2.95);
+    this.keyLight = new THREE.DirectionalLight(0xffb454, 2.75);
     this.keyLight.position.set(16, 26, 14);
     this.keyLight.castShadow = !this.isSoftwareGl;
     this.keyLight.shadow.mapSize.set(1024, 1024);
@@ -244,8 +250,8 @@ export class CombatEngine {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0x88b8ff, 1.55);
-    this.rimLight.position.set(-14, 12, -16);
+    this.rimLight = new THREE.DirectionalLight(0x7cc4ff, 1.75);
+    this.rimLight.position.set(-14, 14, -16);
     this.scene.add(this.rimLight);
 
     // Pooled particle InstancedMesh
@@ -275,26 +281,79 @@ export class CombatEngine {
     if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
     this.scene.add(this.particleMesh);
 
-    // Drifting battle-ash & glowing ember motes (PS2 epic atmosphere)
-    const EMBER_COUNT = 32;
-    const emberGeo = new THREE.OctahedronGeometry(0.045, 0);
+    // Surreal bioluminescent wisps (alternating ancestral cyan & ember gold)
+    const EMBER_COUNT = 36;
+    const emberGeo = new THREE.OctahedronGeometry(0.052, 0);
     const emberMat = new THREE.MeshBasicMaterial({
-      color: 0xff8c2b,
+      color: 0xffffff,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.85,
     });
     this.emberMesh = new THREE.InstancedMesh(emberGeo, emberMat, EMBER_COUNT);
     this.emberMesh.frustumCulled = false;
+    const cGold = new THREE.Color(0xff9f2b);
+    const cCyan = new THREE.Color(0x38bdf8);
     for (let i = 0; i < EMBER_COUNT; i++) {
       this.emberSeeds.push({
         angle: (i / EMBER_COUNT) * Math.PI * 2 + (i % 5) * 0.21,
-        radius: 3.5 + ((i * 7) % 18),
-        yOffset: (i * 0.37) % 7,
+        radius: 3.0 + ((i * 7) % 19),
+        yOffset: (i * 0.37) % 7.5,
         speed: 0.55 + (i % 4) * 0.22,
-        scale: 0.65 + (i % 3) * 0.35,
+        scale: 0.68 + (i % 3) * 0.36,
+      });
+      this.emberMesh.setColorAt(i, i % 2 === 0 ? cCyan : cGold);
+    }
+    if (this.emberMesh.instanceColor) this.emberMesh.instanceColor.needsUpdate = true;
+    this.scene.add(this.emberMesh);
+
+    // Dynamic 3D Rainstorm Streaks
+    const RAIN_COUNT = 320;
+    const rainGeo = new THREE.CylinderGeometry(0.015, 0.009, 1.0, 4);
+    const rainMat = new THREE.MeshBasicMaterial({
+      color: 0xdbf0ff,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+    });
+    this.rainMesh = new THREE.InstancedMesh(rainGeo, rainMat, RAIN_COUNT);
+    this.rainMesh.frustumCulled = false;
+    for (let i = 0; i < RAIN_COUNT; i++) {
+      const a = ((i * 137.5) % 360) * (Math.PI / 180);
+      const r = 1.2 + Math.sqrt((i % 97) / 97) * 26;
+      this.rainSeeds.push({
+        x: Math.cos(a) * r,
+        y: (i * 0.73) % 18,
+        z: Math.sin(a) * r,
+        speed: 19 + (i % 7) * 2.1,
+        len: 0.62 + (i % 5) * 0.14,
       });
     }
-    this.scene.add(this.emberMesh);
+    this.scene.add(this.rainMesh);
+
+    // Expanding Wet-Stone Rain Puddle Splash Ripples
+    const RIPPLE_COUNT = 28;
+    const rippleGeo = new THREE.RingGeometry(0.16, 0.23, 18);
+    rippleGeo.rotateX(-Math.PI / 2);
+    const rippleMat = new THREE.MeshBasicMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.36,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.rippleMesh = new THREE.InstancedMesh(rippleGeo, rippleMat, RIPPLE_COUNT);
+    this.rippleMesh.frustumCulled = false;
+    for (let i = 0; i < RIPPLE_COUNT; i++) {
+      const a = ((i * 97.3) % 360) * (Math.PI / 180);
+      const r = 1.8 + ((i * 3.7) % 16);
+      this.rippleSeeds.push({
+        x: Math.cos(a) * r,
+        z: Math.sin(a) * r,
+        phase: (i / RIPPLE_COUNT) * 1.0,
+        speed: 0.95 + (i % 4) * 0.22,
+      });
+    }
+    this.scene.add(this.rippleMesh);
 
     // Build initial Chapter 1 textures & arena + Kwadjo
     this.textures = createProceduralTextures(
@@ -332,6 +391,7 @@ export class CombatEngine {
 
     this.emitHud();
     this.lastTimestamp = performance.now();
+    this.updateAmbientProps(0.016);
     this.animateAllCharacters(0.016);
     this.renderer.render(this.scene, this.camera);
     this.scheduleNextTick();
@@ -371,7 +431,12 @@ export class CombatEngine {
     if (phase !== 'playing') {
       this.clearHeldInputs();
     }
-    if (phase === 'title') {
+    if (phase === 'paused') {
+      soundFx.setMusicPaused(true);
+    } else if (phase === 'playing') {
+      soundFx.setMusicPaused(false);
+    } else if (phase === 'title') {
+      soundFx.stopCombatMusic();
       this.clearEnemies();
       this.resetPlayerForTitleShowcase();
     }
@@ -434,21 +499,29 @@ export class CombatEngine {
     this.elapsedSeconds = 0;
     this.pendingOutcome = null;
     this.endBeatTimer = 0;
+    this.playerWalkPhase = 0;
+    this.lastFootstepStep = 0;
     this.hitstopTimer = 0;
     this.trauma = 0;
+    this.fovPunch = 0;
     this.isGuarding = false;
     this.guardElapsed = 0;
 
     this.playerRig.root.position.set(this.playerX, 0, this.playerZ);
     this.playerRig.root.rotation.y = this.playerYaw;
 
-    this.camPos.set(this.playerX, 5.2, this.playerZ + 8.6);
-    this.camTarget.set(this.playerX, 1.3, this.playerZ - 2.5);
+    this.camPos.set(this.playerX, 3.65, this.playerZ + 6.0);
+    this.camTarget.set(this.playerX, 1.25, this.playerZ - 2.2);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camTarget);
+    if (Math.abs(this.camera.fov - 48) > 0.05) {
+      this.camera.fov = 48;
+      this.camera.updateProjectionMatrix();
+    }
 
     this.phase = 'playing';
     this.spawnWave(0);
+    soundFx.startCombatMusic(ch.isFinalChapter);
     this.showAnnouncement(`Chapitre ${ch.id} — ${ch.title}`, 2.4);
     this.clearHeldInputs();
     this.animateAllCharacters(0.016);
@@ -487,6 +560,7 @@ export class CombatEngine {
       this.spawnEnemy(archetype, x, z, false);
     });
 
+    soundFx.setMusicBossIntensity(true);
     soundFx.playTelegraph(true);
     this.showAnnouncement(
       ch.isFinalChapter ? `${ch.bossName} — Combat Final !` : `Chef Bandit : ${ch.bossName}`,
@@ -612,6 +686,9 @@ export class CombatEngine {
   private handleVisibilityChange = () => {
     if (document.hidden) {
       this.clearHeldInputs();
+      soundFx.setMusicPaused(true);
+    } else if (this.phase === 'playing') {
+      soundFx.setMusicPaused(false);
     }
   };
 
@@ -691,7 +768,7 @@ export class CombatEngine {
     this.scheduleNextTick();
   }
 
-  private updateAmbientProps(_dt: number) {
+  private updateAmbientProps(dt: number) {
     if (!this.arena) return;
     for (let i = 0; i < this.arena.flameMeshes.length; i++) {
       const f = this.arena.flameMeshes[i];
@@ -701,23 +778,67 @@ export class CombatEngine {
     for (let i = 0; i < this.arena.flameLights.length; i++) {
       this.arena.flameLights[i].intensity = 2.9 + Math.sin(this.totalTime * 10 + i * 2.1) * 0.55;
     }
+
+    // Subtle distant lightning pulse illuminating storm clouds & wet puddles
+    const stormCycle = this.totalTime % 8.5;
+    const lightningBoost = stormCycle < 0.22 ? Math.sin((stormCycle / 0.22) * Math.PI) * 1.35 : 0;
+    this.rimLight.intensity = 1.75 + lightningBoost;
+    this.hemiLight.intensity = 0.72 + lightningBoost * 0.45;
+
+    // Surreal floating monoliths & aurora mist veil
+    for (let i = 0; i < this.arena.floatingMonoliths.length; i++) {
+      const m = this.arena.floatingMonoliths[i];
+      m.group.position.y = m.baseY + Math.sin(this.totalTime * 0.9 + m.phase) * 0.65;
+      m.group.rotation.y += dt * 0.22;
+    }
+    this.arena.auroraRing.rotation.y += dt * 0.04;
+
+    // Surreal bioluminescent wisps rising in the rain
     for (let i = 0; i < this.emberSeeds.length; i++) {
       const e = this.emberSeeds[i];
-      const y = (e.yOffset + this.totalTime * e.speed) % 6.8;
-      const sway = Math.sin(this.totalTime * 1.6 + i) * 0.45;
+      const y = (e.yOffset + this.totalTime * e.speed) % 7.5;
+      const sway = Math.sin(this.totalTime * 1.6 + i) * 0.52;
       _vecA.set(
-        Math.cos(e.angle + this.totalTime * 0.06) * e.radius + sway,
+        Math.cos(e.angle + this.totalTime * 0.08) * e.radius + sway,
         0.4 + y,
-        Math.sin(e.angle + this.totalTime * 0.06) * e.radius
+        Math.sin(e.angle + this.totalTime * 0.08) * e.radius
       );
       _euler.set(this.totalTime * 2 + i, this.totalTime * 1.5, 0);
       _quat.setFromEuler(_euler);
-      const fade = Math.sin((y / 6.8) * Math.PI) * e.scale;
+      const fade = Math.sin((y / 7.5) * Math.PI) * e.scale;
       _scaleVec.set(fade, fade, fade);
       _mat4.compose(_vecA, _quat, _scaleVec);
       this.emberMesh.setMatrixAt(i, _mat4);
     }
     this.emberMesh.instanceMatrix.needsUpdate = true;
+
+    // Continuous 3D rain streaks falling with gentle wind slant
+    _euler.set(0.08, 0, -0.11);
+    _quat.setFromEuler(_euler);
+    for (let i = 0; i < this.rainSeeds.length; i++) {
+      const r = this.rainSeeds[i];
+      const dropY = 18 - ((r.y + this.totalTime * r.speed) % 18);
+      const windX = ((18 - dropY) * 0.11) % 2.4;
+      _vecA.set(this.playerX * 0.45 + r.x + windX, dropY, this.playerZ * 0.45 + r.z);
+      _scaleVec.set(1, r.len, 1);
+      _mat4.compose(_vecA, _quat, _scaleVec);
+      this.rainMesh.setMatrixAt(i, _mat4);
+    }
+    this.rainMesh.instanceMatrix.needsUpdate = true;
+
+    // Expanding rain splash ripples on wet courtyard stone
+    _quat.identity();
+    for (let i = 0; i < this.rippleSeeds.length; i++) {
+      const rp = this.rippleSeeds[i];
+      const t = (rp.phase + this.totalTime * rp.speed) % 1.0;
+      const s = 0.25 + t * 2.1;
+      const fadeY = 1 - t * 0.4;
+      _vecA.set(rp.x, 0.042, rp.z);
+      _scaleVec.set(s * fadeY, 1, s * fadeY);
+      _mat4.compose(_vecA, _quat, _scaleVec);
+      this.rippleMesh.setMatrixAt(i, _mat4);
+    }
+    this.rippleMesh.instanceMatrix.needsUpdate = true;
 
     if (this.arena.treasureGroup) {
       const relic = this.arena.treasureGroup.children[this.arena.treasureGroup.children.length - 1];
@@ -773,9 +894,10 @@ export class CombatEngine {
       return;
     }
 
-    // Decay visual flashes & trauma even during hitstop
+    // Decay visual flashes, camera trauma & FOV punch even during hitstop
     this.playerHitFlash = Math.max(0, this.playerHitFlash - dt * 6.5);
     this.trauma = Math.max(0, this.trauma - dt * 2.1);
+    this.fovPunch = Math.max(0, this.fovPunch - dt * 14);
 
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
@@ -942,6 +1064,12 @@ export class CombatEngine {
         const targetYaw = Math.atan2(moveX, moveZ);
         this.playerYaw = this.lerpAngle(this.playerYaw, targetYaw, 1 - Math.exp(-15 * dt));
         this.playerWalkPhase += Math.hypot(this.playerVx, this.playerVz) * dt * 1.95;
+        const stepCount = Math.floor(this.playerWalkPhase / Math.PI);
+        if (!this.isGuarding && stepCount !== this.lastFootstepStep) {
+          this.lastFootstepStep = stepCount;
+          soundFx.playFootstep();
+          this.spawnParticles(this.playerX, 0.08, this.playerZ, 4, 0x93c5fd, 2.2);
+        }
       }
     }
 
@@ -1004,10 +1132,13 @@ export class CombatEngine {
       if (!result.connected) continue;
       landedAny = true;
 
+      const hitX = (this.playerX + e.x) * 0.5 + fwdX * 0.25;
+      const hitZ = (this.playerZ + e.z) * 0.5 + fwdZ * 0.25;
+
       if (result.outcome === 'blocked') {
         e.hp = Math.max(0, e.hp - result.damageDealt);
         soundFx.playParry(false);
-        this.spawnParticles(e.x, 1.35, e.z, 10, 0xfef08a, 5.2);
+        this.spawnParticles(hitX, 1.32, hitZ, 12, 0xfef08a, 5.8);
       } else {
         e.hp = Math.max(0, e.hp - result.damageDealt);
         this.comboCount = result.nextComboCount;
@@ -1019,39 +1150,41 @@ export class CombatEngine {
         const dx = e.x - this.playerX;
         const dz = e.z - this.playerZ;
         const d = Math.max(0.1, Math.hypot(dx, dz));
-        const push = type === 'heavy' ? 6.5 : 3.4;
+        const push = type === 'heavy' ? 6.8 : 3.6;
         e.vx = (dx / d) * push;
         e.vz = (dz / d) * push;
 
         if (e.hp <= 0) {
-          this.handleEnemyKO(e);
+          this.handleEnemyKO(e, hitX, hitZ);
         } else {
           if (result.staggerTarget && (!e.isBoss || type === 'heavy')) {
             e.aiState = 'hurt';
-            e.stateTimer = 0.32;
+            e.stateTimer = 0.34;
           }
           soundFx.playHit(type === 'heavy', false);
-          this.spawnParticles(e.x, 1.3, e.z, type === 'heavy' ? 18 : 10, 0xfbbf24, 6.2);
+          this.spawnParticles(hitX, 1.28, hitZ, type === 'heavy' ? 20 : 12, 0xfbbf24, 6.8);
         }
       }
     }
 
     if (landedAny) {
-      this.hitstopTimer = type === 'heavy' ? 0.055 : 0.032;
-      this.trauma = Math.min(1, this.trauma + (type === 'heavy' ? 0.42 : 0.2));
+      this.hitstopTimer = type === 'heavy' ? 0.062 : 0.036;
+      this.trauma = Math.min(1, this.trauma + (type === 'heavy' ? 0.48 : 0.24));
+      this.fovPunch = Math.min(4.2, this.fovPunch + (type === 'heavy' ? 3.5 : 1.8));
       this.emitHud();
     }
   }
 
-  private handleEnemyKO(e: EnemyActor) {
+  private handleEnemyKO(e: EnemyActor, hitX = e.x, hitZ = e.z) {
     e.aiState = 'ko';
     e.koTimer = 0;
     this.enemiesDefeated += 1;
     this.score += e.isBoss ? 500 : 120;
     soundFx.playHit(true, true);
-    this.spawnParticles(e.x, 1.25, e.z, 24, 0xf97316, 7.2);
-    this.hitstopTimer = e.isBoss ? 0.08 : 0.045;
-    this.trauma = Math.min(1, this.trauma + (e.isBoss ? 0.65 : 0.32));
+    this.spawnParticles(hitX, 1.25, hitZ, 26, 0xf97316, 7.6);
+    this.hitstopTimer = e.isBoss ? 0.085 : 0.05;
+    this.trauma = Math.min(1, this.trauma + (e.isBoss ? 0.68 : 0.36));
+    this.fovPunch = 4.2;
 
     if (e.isBoss) {
       // Clear any remaining support bandits with KO on boss defeat
@@ -1220,6 +1353,9 @@ export class CombatEngine {
 
     if (!result.connected) return;
 
+    const clashX = (this.playerX + e.x) * 0.5;
+    const clashZ = (this.playerZ + e.z) * 0.5;
+
     if (result.outcome === 'parried') {
       // Perfect parry! Stagger attacker and refund stamina
       e.aiState = 'hurt';
@@ -1227,10 +1363,11 @@ export class CombatEngine {
       e.hitFlash = 0.7;
       this.playerStamina = Math.min(this.playerMaxStamina, this.playerStamina + 25);
       this.score += 75;
-      this.hitstopTimer = 0.06;
-      this.trauma = Math.min(1, this.trauma + 0.28);
+      this.hitstopTimer = 0.065;
+      this.trauma = Math.min(1, this.trauma + 0.3);
+      this.fovPunch = 3.2;
       soundFx.playParry(true);
-      this.spawnParticles(this.playerX + fwdX * -0.5, 1.3, this.playerZ + fwdZ * -0.5, 18, 0x60a5fa, 6.5);
+      this.spawnParticles(clashX, 1.32, clashZ, 22, 0x60a5fa, 7.0);
       this.showAnnouncement('Parade Parfaite !', 0.9);
       this.emitHud();
       return;
@@ -1240,18 +1377,19 @@ export class CombatEngine {
       this.playerHp = Math.max(0, this.playerHp - result.damageDealt);
       this.playerStamina = Math.max(0, this.playerStamina - 16);
       soundFx.playParry(false);
-      this.spawnParticles(this.playerX, 1.25, this.playerZ, 8, 0xfef08a, 4.2);
+      this.spawnParticles(clashX, 1.28, clashZ, 11, 0xfef08a, 4.8);
     } else {
       this.playerHp = Math.max(0, this.playerHp - result.damageDealt);
       this.comboCount = 0;
       this.playerHitFlash = 1.0;
       this.playerAction = 'hurt';
       this.actionTimer = 0;
-      this.actionDuration = 0.22;
-      this.hitstopTimer = 0.04;
+      this.actionDuration = 0.24;
+      this.hitstopTimer = 0.045;
       this.trauma = Math.min(1, this.trauma + 0.48);
+      this.fovPunch = 2.6;
       soundFx.playPlayerHurt();
-      this.spawnParticles(this.playerX, 1.25, this.playerZ, 14, 0xef4444, 5.5);
+      this.spawnParticles(clashX, 1.25, clashZ, 16, 0xef4444, 5.8);
     }
 
     if (this.playerHp <= 0 && !this.pendingOutcome) {
@@ -1292,6 +1430,7 @@ export class CombatEngine {
           ? Math.round((boss.hp / Math.max(1, boss.maxHp)) * 100)
           : 100;
 
+    soundFx.stopCombatMusic();
     if (outcome === 'victory') {
       soundFx.playVictory(ch.isFinalChapter);
     } else {
@@ -1331,37 +1470,45 @@ export class CombatEngine {
   }
 
   private updateCamera(dt: number) {
-    const dampPos = 1 - Math.exp(-8.5 * dt);
-    const dampLook = 1 - Math.exp(-11 * dt);
+    const dampPos = 1 - Math.exp(-9.5 * dt);
+    const dampLook = 1 - Math.exp(-12.5 * dt);
 
-    // Slight focus bias toward nearest living enemy
+    // Close-quarters melee focus bias toward nearest active opponent
     let focusX = this.playerX;
     let focusZ = this.playerZ;
-    let nearestDistSq = 144;
+    let nearestDistSq = 81;
+    let inCloseDuels = false;
     for (const e of this.enemies) {
       if (e.aiState === 'ko') continue;
       const d2 = (e.x - this.playerX) ** 2 + (e.z - this.playerZ) ** 2;
       if (d2 < nearestDistSq) {
         nearestDistSq = d2;
-        focusX = this.playerX * 0.72 + e.x * 0.28;
-        focusZ = this.playerZ * 0.72 + e.z * 0.28;
+        inCloseDuels = d2 < 24;
+        focusX = this.playerX * 0.62 + e.x * 0.38;
+        focusZ = this.playerZ * 0.62 + e.z * 0.38;
       }
     }
 
     const ch = CHAPTERS[this.chapterIndex];
-    const desiredX = this.playerX * 0.86;
-    const desiredY = 5.4;
-    const desiredZ = Math.min(ch.arenaRadius + 5.5, this.playerZ + 8.8);
+    const desiredX = focusX * 0.88;
+    const desiredY = inCloseDuels ? 3.25 : 3.75;
+    const desiredZ = Math.min(ch.arenaRadius + 4.8, this.playerZ + (inCloseDuels ? 5.35 : 6.25));
 
     this.camPos.x = THREE.MathUtils.lerp(this.camPos.x, desiredX, dampPos);
     this.camPos.y = THREE.MathUtils.lerp(this.camPos.y, desiredY, dampPos);
     this.camPos.z = THREE.MathUtils.lerp(this.camPos.z, desiredZ, dampPos);
 
     this.camTarget.x = THREE.MathUtils.lerp(this.camTarget.x, focusX, dampLook);
-    this.camTarget.y = THREE.MathUtils.lerp(this.camTarget.y, 1.25, dampLook);
-    this.camTarget.z = THREE.MathUtils.lerp(this.camTarget.z, focusZ - 0.6, dampLook);
+    this.camTarget.y = THREE.MathUtils.lerp(this.camTarget.y, 1.24, dampLook);
+    this.camTarget.z = THREE.MathUtils.lerp(this.camTarget.z, focusZ - 0.35, dampLook);
 
-    const shake = this.trauma * this.trauma * 0.42;
+    const targetFov = Math.max(42, 48 - this.fovPunch);
+    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-16 * dt));
+      this.camera.updateProjectionMatrix();
+    }
+
+    const shake = this.trauma * this.trauma * 0.44;
     this.camera.position.set(
       this.camPos.x + (Math.random() - 0.5) * shake,
       this.camPos.y + (Math.random() - 0.5) * shake,
@@ -1524,6 +1671,7 @@ export class CombatEngine {
 
   public dispose() {
     this.disposed = true;
+    soundFx.stopCombatMusic();
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
     window.removeEventListener('keydown', this.handleKeyDown);
@@ -1540,6 +1688,10 @@ export class CombatEngine {
     (this.particleMesh.material as THREE.Material).dispose();
     this.emberMesh.geometry.dispose();
     (this.emberMesh.material as THREE.Material).dispose();
+    this.rainMesh.geometry.dispose();
+    (this.rainMesh.material as THREE.Material).dispose();
+    this.rippleMesh.geometry.dispose();
+    (this.rippleMesh.material as THREE.Material).dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
