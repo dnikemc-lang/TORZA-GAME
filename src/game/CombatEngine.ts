@@ -118,10 +118,12 @@ export class CombatEngine {
   private enemies: EnemyActor[] = [];
   private nextEnemyId = 1;
 
-  // Pooled particle system
+  // Pooled particle system & drifting atmospheric embers
   private particleMesh: THREE.InstancedMesh;
   private particles: ParticleSlot[] = [];
   private particleCursor = 0;
+  private emberMesh: THREE.InstancedMesh;
+  private emberSeeds: Array<{ angle: number; radius: number; yOffset: number; speed: number; scale: number }> = [];
 
   // Game state
   private phase: GamePhase = 'title';
@@ -200,7 +202,7 @@ export class CombatEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.18;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
     );
@@ -224,11 +226,11 @@ export class CombatEngine {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    // Balanced 3-point lighting rig (1 shadow caster)
-    this.hemiLight = new THREE.HemisphereLight(0x9ab8e8, 0x3f291c, 0.85);
+    // PS2 God of War chiaroscuro 3-point lighting rig (deep cool shadows, hot fiery key, bright steel rim)
+    this.hemiLight = new THREE.HemisphereLight(0x476285, 0x1c100a, 0.62);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xffcf8b, 2.35);
+    this.keyLight = new THREE.DirectionalLight(0xffb454, 2.95);
     this.keyLight.position.set(16, 26, 14);
     this.keyLight.castShadow = !this.isSoftwareGl;
     this.keyLight.shadow.mapSize.set(1024, 1024);
@@ -242,7 +244,7 @@ export class CombatEngine {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0x7aa7e8, 0.9);
+    this.rimLight = new THREE.DirectionalLight(0x88b8ff, 1.55);
     this.rimLight.position.set(-14, 12, -16);
     this.scene.add(this.rimLight);
 
@@ -273,6 +275,27 @@ export class CombatEngine {
     if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
     this.scene.add(this.particleMesh);
 
+    // Drifting battle-ash & glowing ember motes (PS2 epic atmosphere)
+    const EMBER_COUNT = 32;
+    const emberGeo = new THREE.OctahedronGeometry(0.045, 0);
+    const emberMat = new THREE.MeshBasicMaterial({
+      color: 0xff8c2b,
+      transparent: true,
+      opacity: 0.78,
+    });
+    this.emberMesh = new THREE.InstancedMesh(emberGeo, emberMat, EMBER_COUNT);
+    this.emberMesh.frustumCulled = false;
+    for (let i = 0; i < EMBER_COUNT; i++) {
+      this.emberSeeds.push({
+        angle: (i / EMBER_COUNT) * Math.PI * 2 + (i % 5) * 0.21,
+        radius: 3.5 + ((i * 7) % 18),
+        yOffset: (i * 0.37) % 7,
+        speed: 0.55 + (i % 4) * 0.22,
+        scale: 0.65 + (i % 3) * 0.35,
+      });
+    }
+    this.scene.add(this.emberMesh);
+
     // Build initial Chapter 1 textures & arena + Kwadjo
     this.textures = createProceduralTextures(
       CHAPTERS[0].groundColor,
@@ -283,6 +306,8 @@ export class CombatEngine {
       scale: 1.04,
       fabricBump: this.textures.fabricBump,
       steelRoughness: this.textures.steelRoughness,
+      armorAlbedo: this.textures.armorAlbedo,
+      emberTrail: this.textures.emberTrail,
     });
     this.playerRig.root.position.set(0, 0, 0);
     this.scene.add(this.playerRig.root);
@@ -330,7 +355,7 @@ export class CombatEngine {
     this.scene.add(this.arena.group);
 
     this.scene.background = new THREE.Color(ch.skyColor);
-    this.scene.fog = new THREE.FogExp2(ch.fogColor, 0.017);
+    this.scene.fog = new THREE.FogExp2(ch.fogColor, 0.02);
     this.keyLight.color.set(ch.sunColor);
   }
 
@@ -374,8 +399,8 @@ export class CombatEngine {
     this.playerRig.root.rotation.y = this.playerYaw;
     this.playerHp = this.playerMaxHp;
     this.playerStamina = this.playerMaxStamina;
-    this.camPos.set(2.4, 2.3, 6.2);
-    this.camTarget.set(-0.7, 1.35, 1.0);
+    this.camPos.set(1.85, 2.02, 5.2);
+    this.camTarget.set(-0.55, 1.28, 1.35);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camTarget);
   }
@@ -480,6 +505,8 @@ export class CombatEngine {
       scale: stats.scale,
       fabricBump: this.textures?.fabricBump,
       steelRoughness: this.textures?.steelRoughness,
+      armorAlbedo: this.textures?.armorAlbedo,
+      emberTrail: this.textures?.emberTrail,
     });
     rig.root.position.set(x, 0, z);
     const yaw = Math.atan2(this.playerX - x, this.playerZ - z);
@@ -669,11 +696,29 @@ export class CombatEngine {
     for (let i = 0; i < this.arena.flameMeshes.length; i++) {
       const f = this.arena.flameMeshes[i];
       const pulse = 0.88 + Math.sin(this.totalTime * 11 + i * 1.7) * 0.16;
-      f.scale.set(pulse, 0.9 + Math.cos(this.totalTime * 14 + i) * 0.2, pulse);
+      f.scale.set(pulse, 0.9 + Math.cos(this.totalTime * 14 + i) * 0.22, pulse);
     }
     for (let i = 0; i < this.arena.flameLights.length; i++) {
-      this.arena.flameLights[i].intensity = 2.0 + Math.sin(this.totalTime * 10 + i * 2.1) * 0.35;
+      this.arena.flameLights[i].intensity = 2.9 + Math.sin(this.totalTime * 10 + i * 2.1) * 0.55;
     }
+    for (let i = 0; i < this.emberSeeds.length; i++) {
+      const e = this.emberSeeds[i];
+      const y = (e.yOffset + this.totalTime * e.speed) % 6.8;
+      const sway = Math.sin(this.totalTime * 1.6 + i) * 0.45;
+      _vecA.set(
+        Math.cos(e.angle + this.totalTime * 0.06) * e.radius + sway,
+        0.4 + y,
+        Math.sin(e.angle + this.totalTime * 0.06) * e.radius
+      );
+      _euler.set(this.totalTime * 2 + i, this.totalTime * 1.5, 0);
+      _quat.setFromEuler(_euler);
+      const fade = Math.sin((y / 6.8) * Math.PI) * e.scale;
+      _scaleVec.set(fade, fade, fade);
+      _mat4.compose(_vecA, _quat, _scaleVec);
+      this.emberMesh.setMatrixAt(i, _mat4);
+    }
+    this.emberMesh.instanceMatrix.needsUpdate = true;
+
     if (this.arena.treasureGroup) {
       const relic = this.arena.treasureGroup.children[this.arena.treasureGroup.children.length - 1];
       if (relic) {
@@ -684,14 +729,14 @@ export class CombatEngine {
 
   private updateTitleShowcase(dt: number) {
     const orbitAngle = this.totalTime * 0.28;
-    const targetCamX = Math.sin(orbitAngle) * 4.8 + 1.2;
-    const targetCamZ = Math.cos(orbitAngle) * 5.2 + 1.5;
+    const targetCamX = Math.sin(orbitAngle) * 3.8 + 0.95;
+    const targetCamZ = Math.cos(orbitAngle) * 4.1 + 1.5;
     this.camPos.x = THREE.MathUtils.damp(this.camPos.x, targetCamX, 3.5, dt);
-    this.camPos.y = THREE.MathUtils.damp(this.camPos.y, 2.25, 3.5, dt);
+    this.camPos.y = THREE.MathUtils.damp(this.camPos.y, 2.02, 3.5, dt);
     this.camPos.z = THREE.MathUtils.damp(this.camPos.z, targetCamZ, 3.5, dt);
 
     // Offset look target slightly left so Kwadjo sits cleanly on the right/center while title sits left
-    this.camTarget.set(-0.65, 1.32, 1.35);
+    this.camTarget.set(-0.55, 1.28, 1.35);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camTarget);
 
@@ -1491,6 +1536,10 @@ export class CombatEngine {
     this.clearEnemies();
     this.arena?.dispose();
     this.textures?.dispose();
+    this.particleMesh.geometry.dispose();
+    (this.particleMesh.material as THREE.Material).dispose();
+    this.emberMesh.geometry.dispose();
+    (this.emberMesh.material as THREE.Material).dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);

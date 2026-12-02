@@ -31,15 +31,15 @@ export function buildChapterArena(
     return m;
   };
 
-  // 1. Extended continuous outdoor terrain (prevents floating box void)
+  // 1. Continuous scorched wasteland terrain extending into smoky horizon fog
   const terrainMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.groundAlbedo,
       bumpMap: textures.groundBump,
-      bumpScale: 0.08,
-      roughness: 0.92,
-      metalness: 0.02,
+      bumpScale: 0.12,
+      roughness: 0.94,
+      metalness: 0.04,
     })
   );
   const terrain = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(140, 48)), terrainMat);
@@ -47,150 +47,195 @@ export function buildChapterArena(
   terrain.receiveShadow = !isSoftwareGl;
   group.add(terrain);
 
-  // Inner combat courtyard stone ring (offset >= 0.02 on Y to prevent Z-fighting)
+  // Inner weathered mythic temple arena stone disc
   const stoneMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.stoneAlbedo,
       bumpMap: textures.stoneBump,
-      bumpScale: 0.06,
-      roughness: 0.84,
-      metalness: 0.06,
+      bumpScale: 0.09,
+      roughness: 0.82,
+      metalness: 0.08,
     })
   );
 
   const arenaFloor = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(chapter.arenaRadius, chapter.arenaRadius + 0.6, 0.16, 40)),
+    trackGeo(new THREE.CylinderGeometry(chapter.arenaRadius, chapter.arenaRadius + 0.75, 0.18, 36)),
     stoneMat
   );
-  arenaFloor.position.y = -0.06; // top surface at y = +0.02
+  arenaFloor.position.y = -0.07; // top surface at y = +0.02
   arenaFloor.receiveShadow = !isSoftwareGl;
   group.add(arenaFloor);
 
-  // Decorative combat ring border
+  // Heavy bronze-iron combat ring border
   const borderMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: chapter.isFinalChapter ? 0xd97706 : 0x4b433b,
-      roughness: chapter.isFinalChapter ? 0.3 : 0.72,
-      metalness: chapter.isFinalChapter ? 0.82 : 0.18,
+      color: chapter.isFinalChapter ? 0xd97706 : 0x5c4738,
+      map: textures.armorAlbedo,
+      roughness: chapter.isFinalChapter ? 0.28 : 0.52,
+      metalness: chapter.isFinalChapter ? 0.84 : 0.56,
     })
   );
   const borderRing = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(chapter.arenaRadius - 0.15, 0.24, 10, 48)),
+    trackGeo(new THREE.TorusGeometry(chapter.arenaRadius - 0.15, 0.28, 8, 42)),
     borderMat
   );
   borderRing.rotation.x = Math.PI / 2;
   borderRing.position.y = 0.06;
   group.add(borderRing);
 
-  // Center ancestral crest inlay (offset at y = 0.04)
+  // Center mythic God of War style carved crest rings (concentric bronze inlay)
+  const crestMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: chapter.accentColor,
+      emissive: new THREE.Color(chapter.accentColor),
+      emissiveIntensity: 0.28,
+      roughness: 0.38,
+      metalness: 0.68,
+      side: THREE.DoubleSide,
+    })
+  );
   const centerInlay = new THREE.Mesh(
-    trackGeo(new THREE.RingGeometry(2.6, 3.1, 32)),
-    trackMat(
-      new THREE.MeshStandardMaterial({
-        color: chapter.accentColor,
-        roughness: 0.45,
-        metalness: 0.55,
-        side: THREE.DoubleSide,
-      })
-    )
+    trackGeo(new THREE.RingGeometry(2.55, 3.05, 32)),
+    crestMat
   );
   centerInlay.rotation.x = -Math.PI / 2;
   centerInlay.position.y = 0.032;
   group.add(centerInlay);
 
-  // 2. Perimeter pillars & burning braziers (composite multi-part props)
+  const innerRuneRing = new THREE.Mesh(
+    trackGeo(new THREE.RingGeometry(1.15, 1.32, 8)),
+    crestMat
+  );
+  innerRuneRing.rotation.x = -Math.PI / 2;
+  innerRuneRing.position.y = 0.034;
+  group.add(innerRuneRing);
+
+  // 2. Ruined monolithic columns & dual-core blazing braziers
   const pillarCount = 8;
   const brazierBaseMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x2a2521, roughness: 0.45, metalness: 0.78 })
+    new THREE.MeshStandardMaterial({
+      color: 0x26211e,
+      map: textures.armorAlbedo,
+      roughness: 0.42,
+      metalness: 0.82,
+    })
   );
-  const flameMat = trackMat(
+  const flameOuterMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: chapter.isFinalChapter ? 0xfbbf24 : 0xf97316,
+      color: chapter.isFinalChapter ? 0xff9f1c : 0xff5400,
+    })
+  );
+  const flameCoreMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xfff3b0,
     })
   );
 
-  const pillarGeo = trackGeo(new THREE.CylinderGeometry(0.42, 0.54, 4.2, 8));
-  const capGeo = trackGeo(new THREE.BoxGeometry(1.25, 0.36, 1.25));
-  const bowlGeo = trackGeo(new THREE.CylinderGeometry(0.46, 0.22, 0.35, 10));
-  const flameGeo = trackGeo(new THREE.ConeGeometry(0.28, 0.72, 8));
+  const pillarGeo = trackGeo(new THREE.CylinderGeometry(0.44, 0.58, 4.6, 8));
+  const brokenPillarGeo = trackGeo(new THREE.CylinderGeometry(0.48, 0.58, 2.7, 8));
+  const capGeo = trackGeo(new THREE.BoxGeometry(1.36, 0.42, 1.36));
+  const bowlGeo = trackGeo(new THREE.CylinderGeometry(0.52, 0.22, 0.4, 10));
+  const flameGeo = trackGeo(new THREE.ConeGeometry(0.32, 0.88, 7));
+  const flameCoreGeo = trackGeo(new THREE.ConeGeometry(0.16, 0.54, 6));
 
   for (let i = 0; i < pillarCount; i++) {
     const angle = (i / pillarCount) * Math.PI * 2 + Math.PI / 8;
     const dist = chapter.arenaRadius - 1.4;
     const px = Math.cos(angle) * dist;
     const pz = Math.sin(angle) * dist;
+    const isBroken = i % 3 === 1;
 
     const pillarGroup = new THREE.Group();
     pillarGroup.position.set(px, 0, pz);
 
     const base = new THREE.Mesh(capGeo, stoneMat);
-    base.position.y = 0.18;
+    base.position.y = 0.21;
     base.castShadow = !isSoftwareGl;
     pillarGroup.add(base);
 
-    const shaft = new THREE.Mesh(pillarGeo, stoneMat);
-    shaft.position.y = 2.25;
-    shaft.castShadow = !isSoftwareGl;
-    pillarGroup.add(shaft);
+    if (isBroken) {
+      const brokenShaft = new THREE.Mesh(brokenPillarGeo, stoneMat);
+      brokenShaft.position.y = 1.55;
+      brokenShaft.rotation.z = 0.08 * (i % 2 === 0 ? 1 : -1);
+      brokenShaft.castShadow = !isSoftwareGl;
+      pillarGroup.add(brokenShaft);
+    } else {
+      const shaft = new THREE.Mesh(pillarGeo, stoneMat);
+      shaft.position.y = 2.45;
+      shaft.castShadow = !isSoftwareGl;
+      pillarGroup.add(shaft);
 
-    const topCap = new THREE.Mesh(capGeo, borderMat);
-    topCap.position.y = 4.45;
-    pillarGroup.add(topCap);
+      const topCap = new THREE.Mesh(capGeo, borderMat);
+      topCap.position.y = 4.88;
+      pillarGroup.add(topCap);
+    }
 
-    // Brazier on alternate pillars
+    // Blazing God of War brazier on alternate pillars
     if (i % 2 === 0) {
-      const bowl = new THREE.Mesh(bowlGeo, brazierBaseMat);
-      bowl.position.set(-Math.cos(angle) * 1.1, 0.7, -Math.sin(angle) * 1.1);
-      pillarGroup.add(bowl);
+      const bx = -Math.cos(angle) * 1.18;
+      const bz = -Math.sin(angle) * 1.18;
 
-      const stand = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.12, 0.2, 0.6, 8)), brazierBaseMat);
-      stand.position.set(-Math.cos(angle) * 1.1, 0.3, -Math.sin(angle) * 1.1);
+      const stand = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.14, 0.24, 0.72, 8)),
+        brazierBaseMat
+      );
+      stand.position.set(bx, 0.36, bz);
       pillarGroup.add(stand);
 
-      const flame = new THREE.Mesh(flameGeo, flameMat);
-      flame.position.set(-Math.cos(angle) * 1.1, 1.12, -Math.sin(angle) * 1.1);
+      const bowl = new THREE.Mesh(bowlGeo, brazierBaseMat);
+      bowl.position.set(bx, 0.82, bz);
+      pillarGroup.add(bowl);
+
+      const flame = new THREE.Mesh(flameGeo, flameOuterMat);
+      flame.position.set(bx, 1.34, bz);
       pillarGroup.add(flame);
       flameMeshes.push(flame);
 
+      const core = new THREE.Mesh(flameCoreGeo, flameCoreMat);
+      core.position.set(bx, 1.24, bz);
+      pillarGroup.add(core);
+      flameMeshes.push(core);
+
       if (flameLights.length < 4) {
-        const pt = new THREE.PointLight(chapter.accentColor, 2.2, 16, 1.8);
-        pt.position.set(px - Math.cos(angle) * 1.1, 1.55, pz - Math.sin(angle) * 1.1);
+        const pt = new THREE.PointLight(chapter.accentColor, 3.2, 18, 1.7);
+        pt.position.set(px + bx, 1.75, pz + bz);
         group.add(pt);
         flameLights.push(pt);
       }
     }
 
     group.add(pillarGroup);
-    obstacles.push({ x: px, z: pz, radius: 0.9 });
+    obstacles.push({ x: px, z: pz, radius: 0.95 });
   }
 
-  // 3. Natural outer perimeter rocks & trees (InstancedMesh > 20 items)
-  const rockGeo = trackGeo(new THREE.DodecahedronGeometry(1.6, 0));
+  // 3. Towering jagged basalt/obsidian perimeter monoliths (PS2 epic mountain crags)
+  const rockGeo = trackGeo(new THREE.DodecahedronGeometry(1.75, 0));
   const rockMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x524943,
-      roughness: 0.88,
-      metalness: 0.05,
+      color: 0x3b3430,
+      roughness: 0.9,
+      metalness: 0.08,
+      flatShading: true,
     })
   );
-  const rockCount = 42;
+  const rockCount = 44;
   const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
 
   for (let i = 0; i < rockCount; i++) {
     const a = (i / rockCount) * Math.PI * 2 + (i % 3) * 0.07;
-    const r = chapter.arenaRadius + 3.8 + (i % 5) * 3.4;
-    dummy.position.set(Math.cos(a) * r, 0.5 + (i % 3) * 0.4, Math.sin(a) * r);
-    dummy.rotation.set((i % 4) * 0.3, a, (i % 2) * 0.25);
-    const sx = 1.0 + (i % 4) * 0.55;
-    const sy = 0.85 + (i % 5) * 0.65;
-    dummy.scale.set(sx, sy, sx * 0.9);
+    const r = chapter.arenaRadius + 4.2 + (i % 5) * 3.8;
+    const sx = 1.15 + (i % 4) * 0.65;
+    const sy = 1.45 + (i % 5) * 1.05; // tall craggy monoliths
+    dummy.position.set(Math.cos(a) * r, sy * 0.55, Math.sin(a) * r);
+    dummy.rotation.set((i % 4) * 0.25, a, ((i % 3) - 1) * 0.18);
+    dummy.scale.set(sx, sy, sx * 0.85);
     dummy.updateMatrix();
     rockInst.setMatrixAt(i, dummy.matrix);
-    const shade = 0.72 + (i % 5) * 0.08;
-    tint.setRGB(shade, shade * 0.94, shade * 0.88);
+    const shade = 0.58 + (i % 5) * 0.1;
+    tint.setRGB(shade, shade * 0.92, shade * 0.86);
     rockInst.setColorAt(i, tint);
   }
   rockInst.instanceMatrix.needsUpdate = true;
@@ -198,28 +243,35 @@ export function buildChapterArena(
   rockInst.computeBoundingSphere();
   group.add(rockInst);
 
-  // Outer stylized African acacia / charred trees (trunks + canopy crowns via InstancedMesh)
+  // Charred silhouettes of acacia / dead war-trees beyond the crags
   const treeCount = 26;
-  const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.42, 4.8, 7));
-  const trunkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.92 }));
-  const crownGeo = trackGeo(new THREE.CylinderGeometry(2.6, 0.9, 1.3, 9));
-  const crownColor = chapter.theme === 'scorched_forest' || chapter.theme === 'village_ruins' ? 0x3b3528 : 0x2f4b2a;
-  const crownMat = trackMat(new THREE.MeshStandardMaterial({ color: crownColor, roughness: 0.86 }));
+  const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.22, 0.44, 5.2, 6));
+  const trunkMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: 0x261a14, roughness: 0.94, flatShading: true })
+  );
+  const crownGeo = trackGeo(new THREE.CylinderGeometry(2.7, 0.85, 1.25, 8));
+  const crownColor =
+    chapter.theme === 'scorched_forest' || chapter.theme === 'village_ruins'
+      ? 0x28231c
+      : 0x233620;
+  const crownMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: crownColor, roughness: 0.88, flatShading: true })
+  );
 
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
   const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, treeCount);
 
   for (let i = 0; i < treeCount; i++) {
     const a = (i / treeCount) * Math.PI * 2 + 0.14;
-    const r = chapter.arenaRadius + 7.5 + (i % 4) * 4.5;
-    const scale = 0.85 + (i % 4) * 0.22;
-    dummy.position.set(Math.cos(a) * r, 2.3 * scale, Math.sin(a) * r);
-    dummy.rotation.set(0, a, (i % 3 - 1) * 0.05);
+    const r = chapter.arenaRadius + 8.5 + (i % 4) * 4.5;
+    const scale = 0.88 + (i % 4) * 0.24;
+    dummy.position.set(Math.cos(a) * r, 2.4 * scale, Math.sin(a) * r);
+    dummy.rotation.set(0, a, ((i % 3) - 1) * 0.06);
     dummy.scale.set(scale, scale, scale);
     dummy.updateMatrix();
     trunkInst.setMatrixAt(i, dummy.matrix);
 
-    dummy.position.set(Math.cos(a) * r, 4.9 * scale, Math.sin(a) * r);
+    dummy.position.set(Math.cos(a) * r, 5.1 * scale, Math.sin(a) * r);
     dummy.scale.set(scale * 1.15, scale, scale * 1.15);
     dummy.updateMatrix();
     crownInst.setMatrixAt(i, dummy.matrix);
@@ -230,15 +282,14 @@ export function buildChapterArena(
   crownInst.computeBoundingSphere();
   group.add(trunkInst, crownInst);
 
-  // 4. Chapter-specific hero monument / landmark
+  // 4. Hero Landmark (Chapter 10 Treasure Altar OR Grand Citadel Arch)
   let treasureGroup: THREE.Group | null = null;
   if (chapter.isFinalChapter) {
-    // Chapter 10: Ancestral Golden Treasure Chest on raised dais behind Atamaro
     treasureGroup = new THREE.Group();
     treasureGroup.position.set(0, 0, -chapter.arenaRadius + 5.2);
 
-    const dais = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.6, 3.1, 0.55, 8)), stoneMat);
-    dais.position.y = 0.275;
+    const dais = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.8, 3.4, 0.65, 8)), stoneMat);
+    dais.position.y = 0.325;
     treasureGroup.add(dais);
 
     const goldMat = trackMat(
@@ -246,51 +297,66 @@ export function buildChapterArena(
         color: 0xfbbf24,
         metalness: 0.92,
         roughness: 0.18,
-        emissive: 0x78350f,
-        emissiveIntensity: 0.45,
+        emissive: 0x9a3412,
+        emissiveIntensity: 0.55,
       })
     );
-    const woodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b1f10, roughness: 0.72 }));
+    const woodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x2e170c, roughness: 0.72 }));
 
-    const chestBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.65, 0.85, 1.05)), woodMat);
-    chestBase.position.y = 0.98;
+    const chestBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.75, 0.9, 1.1)), woodMat);
+    chestBase.position.y = 1.08;
     treasureGroup.add(chestBase);
 
     const chestLid = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.525, 0.525, 1.65, 12, 1, false, 0, Math.PI)),
+      trackGeo(new THREE.CylinderGeometry(0.55, 0.55, 1.75, 12, 1, false, 0, Math.PI)),
       goldMat
     );
     chestLid.rotation.z = Math.PI / 2;
-    chestLid.position.y = 1.4;
+    chestLid.position.y = 1.52;
     treasureGroup.add(chestLid);
 
-    const goldTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.72, 0.16, 1.12)), goldMat);
-    goldTrim.position.y = 1.32;
+    const goldTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.82, 0.18, 1.18)), goldMat);
+    goldTrim.position.y = 1.42;
     treasureGroup.add(goldTrim);
 
-    // Ancestral Relic Crown floating above chest
-    const relic = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.36, 0)), goldMat);
-    relic.position.y = 2.35;
+    const relic = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.4, 0)), goldMat);
+    relic.position.y = 2.55;
     treasureGroup.add(relic);
 
     group.add(treasureGroup);
-    obstacles.push({ x: 0, z: -chapter.arenaRadius + 5.2, radius: 2.6 });
+    obstacles.push({ x: 0, z: -chapter.arenaRadius + 5.2, radius: 2.7 });
   } else {
-    // Tall silhouette landmark on north edge so spawn camera always frames an authentic landmark
     const archGroup = new THREE.Group();
     archGroup.position.set(0, 0, -chapter.arenaRadius + 2.4);
 
-    const leftCol = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.3, 6.2, 1.3)), stoneMat);
-    leftCol.position.set(-2.6, 3.1, 0);
-    const rightCol = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.3, 6.2, 1.3)), stoneMat);
-    rightCol.position.set(2.6, 3.1, 0);
-    const lintel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7.2, 1.1, 1.6)), borderMat);
-    lintel.position.set(0, 6.5, 0);
+    const leftCol = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.45, 6.8, 1.45)), stoneMat);
+    leftCol.position.set(-2.75, 3.4, 0);
+    const rightCol = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.45, 6.8, 1.45)), stoneMat);
+    rightCol.position.set(2.75, 3.4, 0);
+    const lintel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7.8, 1.25, 1.75)), borderMat);
+    lintel.position.set(0, 7.1, 0);
+
+    // Bronze war-horns / spikes flanking the temple arch
+    const spikeGeo = trackGeo(new THREE.ConeGeometry(0.26, 1.25, 6));
+    [-3.1, -1.6, 1.6, 3.1].forEach((sx) => {
+      const spike = new THREE.Mesh(spikeGeo, brazierBaseMat);
+      spike.position.set(sx, 8.2, 0);
+      archGroup.add(spike);
+    });
+
     const crest = new THREE.Mesh(
-      trackGeo(new THREE.OctahedronGeometry(0.75, 0)),
-      trackMat(new THREE.MeshStandardMaterial({ color: chapter.accentColor, metalness: 0.75, roughness: 0.28 }))
+      trackGeo(new THREE.OctahedronGeometry(0.85, 0)),
+      trackMat(
+        new THREE.MeshStandardMaterial({
+          color: chapter.accentColor,
+          emissive: new THREE.Color(chapter.accentColor),
+          emissiveIntensity: 0.48,
+          metalness: 0.8,
+          roughness: 0.24,
+        })
+      )
     );
-    crest.position.set(0, 7.6, 0);
+    crest.position.set(0, 8.5, 0);
     archGroup.add(leftCol, rightCol, lintel, crest);
     group.add(archGroup);
   }
