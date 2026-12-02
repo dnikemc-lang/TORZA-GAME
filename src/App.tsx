@@ -102,6 +102,7 @@ export default function App() {
 
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(detectMobileLayout);
   const [desktopVirtualPad, setDesktopVirtualPad] = useState(false);
+  const [engineError, setEngineError] = useState<string | null>(null);
 
   // Sync body[data-state]
   useEffect(() => {
@@ -160,14 +161,24 @@ export default function App() {
     const mount = canvasMountRef.current;
     if (!mount) return;
 
-    const engine = new CombatEngine(
-      mount,
-      {
-        onHudUpdate: (snapshot) => setHud(snapshot),
-        onRunEnd: handleRunEnd,
-      },
-      virtualInputRef.current
-    );
+    let engine: CombatEngine;
+    try {
+      engine = new CombatEngine(
+        mount,
+        {
+          onHudUpdate: (snapshot) => setHud(snapshot),
+          onRunEnd: handleRunEnd,
+        },
+        virtualInputRef.current
+      );
+    } catch (err) {
+      setEngineError(
+        err instanceof Error
+          ? err.message
+          : 'Impossible d’initialiser le moteur 3D WebGL sur ce navigateur.'
+      );
+      return;
+    }
     engineRef.current = engine;
 
     const params = new URLSearchParams(window.location.search);
@@ -262,6 +273,12 @@ export default function App() {
     <main className="relative w-full h-full overflow-hidden bg-[#0e0b09]">
       {/* Isolated WebGL canvas container */}
       <div ref={canvasMountRef} className="fixed inset-0 w-full h-full" />
+
+      {engineError && (
+        <div className="fixed inset-x-4 top-4 z-50 mx-auto max-w-lg rounded-md border border-[#b45309] bg-[#1a110c] px-4 py-3 text-sm text-[#fde68a] shadow-xl">
+          Le rendu 3D WebGL n’a pas pu démarrer : {engineError}
+        </div>
+      )}
 
       {phase === 'title' && (
         <TitleScreen
