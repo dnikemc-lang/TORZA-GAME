@@ -3,6 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <script>
+      (function () {
+        var p = location.pathname;
+        var last = p.split('/').pop() || '';
+        if (p.length > 1 && p.charAt(p.length - 1) !== '/' && last.indexOf('.') === -1) {
+          location.replace(p + '/' + location.search + location.hash);
+        }
+      })();
+    </script>
     <title>Kwadjo : L'Ombre des Pandals</title>
     <meta name="description" content="Jeu de combat 3D réaliste à l'épée en 10 chapitres. Affrontez le clan des Pandals et Atamaro pour reconquérir le trésor des ancêtres." />
     <meta property="og:title" content="Kwadjo : L'Ombre des Pandals" />
@@ -14,8 +23,48 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </head>
-  <body data-state="title" style="background-color:#0e0b09">
-    <div id="root"></div>
+  <body data-state="title" style="background-color:#0e0b09;color:#f4efe6">
+    <div id="root">
+      <div id="boot-fallback" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:#0e0b09;color:#f4efe6;font-family:system-ui,-apple-system,sans-serif;text-align:center;">
+        <div style="max-width:520px;background:#1a120d;border:1px solid #8f683a;border-radius:12px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,0.65);">
+          <div style="font-size:20px;font-weight:800;letter-spacing:0.06em;color:#f5c45e;margin-bottom:8px;">KWADJO : L’OMBRE DES PANDALS</div>
+          <p id="boot-status" style="margin:0;font-size:14px;line-height:1.5;color:#d6c9b8;">Chargement de l’arène 3D en cours…</p>
+          <p id="boot-detail" style="display:none;margin:12px 0 0;font-size:12px;line-height:1.5;color:#fca5a5;background:#2a1412;border:1px solid #7f1d1d;border-radius:8px;padding:10px 12px;text-align:left;"></p>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var errs = [];
+        window.addEventListener('error', function (ev) {
+          var msg = (ev && (ev.message || (ev.target && ev.target.src))) || 'Erreur de chargement du script';
+          errs.push(String(msg));
+        }, true);
+        window.addEventListener('unhandledrejection', function (ev) {
+          errs.push(String((ev && ev.reason && (ev.reason.message || ev.reason)) || 'Erreur asynchrone'));
+        });
+        setTimeout(function () {
+          var fb = document.getElementById('boot-fallback');
+          if (!fb) return;
+          var st = document.getElementById('boot-status');
+          var dt = document.getElementById('boot-detail');
+          var hasRawTsx = !!document.querySelector('script[src*="main.tsx"]');
+          if (hasRawTsx) {
+            if (st) st.textContent = 'Déploiement GitHub Pages incomplet (fichiers sources bruts servis au lieu du build compilé).';
+            if (dt) {
+              dt.style.display = 'block';
+              dt.textContent = 'Dans GitHub : Settings → Pages → Build and deployment → Source → sélectionnez « GitHub Actions », puis lancez le workflow « Deploy to GitHub Pages ».';
+            }
+          } else {
+            if (st) st.textContent = 'Impossible de démarrer le jeu sur ce navigateur.';
+            if (dt) {
+              dt.style.display = 'block';
+              dt.textContent = errs.length > 0 ? errs[0] : 'Vérifiez que JavaScript et WebGL sont activés puis rechargez la page.';
+            }
+          }
+        }, 3000);
+      })();
+    </script>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>

@@ -81,6 +81,7 @@ export function createProceduralTextures(
   baseGroundHex: string,
   maxAnisotropy: number
 ): ProceduralTextureSet {
+  const safeAnisotropy = Math.max(1, maxAnisotropy || 1);
   let seed = 1337;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
@@ -126,9 +127,9 @@ export function createProceduralTextures(
   groundAlbedo.wrapS = THREE.RepeatWrapping;
   groundAlbedo.wrapT = THREE.RepeatWrapping;
   groundAlbedo.repeat.set(16, 16);
-  groundAlbedo.anisotropy = maxAnisotropy;
+  groundAlbedo.anisotropy = safeAnisotropy;
 
-  const groundNormal = heightCanvasToNormalTexture(ghCanvas, 2.2, 16, 16, maxAnisotropy);
+  const groundNormal = heightCanvasToNormalTexture(ghCanvas, 2.2, 16, 16, safeAnisotropy);
 
   // 2. Photorealistic Wet Basalt & Temple Flagstones (512x512 + Sobel Normal Map + Wet Puddle Map)
   const [sCanvas, sCtx] = makeCanvas(512);
@@ -226,15 +227,15 @@ export function createProceduralTextures(
   stoneAlbedo.wrapS = THREE.RepeatWrapping;
   stoneAlbedo.wrapT = THREE.RepeatWrapping;
   stoneAlbedo.repeat.set(3, 3);
-  stoneAlbedo.anisotropy = maxAnisotropy;
+  stoneAlbedo.anisotropy = safeAnisotropy;
 
-  const stoneNormal = heightCanvasToNormalTexture(shCanvas, 1.35, 3, 3, maxAnisotropy);
+  const stoneNormal = heightCanvasToNormalTexture(shCanvas, 1.35, 3, 3, safeAnisotropy);
 
   const wetRoughness = new THREE.CanvasTexture(wCanvas);
   wetRoughness.wrapS = THREE.RepeatWrapping;
   wetRoughness.wrapT = THREE.RepeatWrapping;
   wetRoughness.repeat.set(3, 3);
-  wetRoughness.anisotropy = maxAnisotropy;
+  wetRoughness.anisotropy = safeAnisotropy;
 
   // 3. Coarse woven tunic fabric bump
   const [fCanvas, fCtx] = makeCanvas(128);

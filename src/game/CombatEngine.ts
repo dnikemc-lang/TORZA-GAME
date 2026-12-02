@@ -205,12 +205,13 @@ export class CombatEngine {
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
       powerPreference: 'high-performance',
+      failIfMajorPerformanceCaveat: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
     this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
+      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -227,10 +228,14 @@ export class CombatEngine {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(48, width / height, 0.2, 220);
 
-    // Mandatory studio environment reflection (RoomEnvironment)
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    // Studio environment reflection (RoomEnvironment), guarded for strict mobile/GPU drivers
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    } catch {
+      // Fallback safely to scene lights only if PMREM fails on restricted WebGL driver
+    }
 
     // Photorealistic storm lighting: cool rain-cloud sky vs damp earth, warm torch key, moonlight rim
     this.hemiLight = new THREE.HemisphereLight(0x6486ad, 0x161418, 0.72);
@@ -375,16 +380,22 @@ export class CombatEngine {
     this.resetPlayerForTitleShowcase();
 
     if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
+      try {
+        this.renderer.compile(this.scene, this.camera);
+      } catch {
+        // Ignore non-fatal precompile driver quirks
+      }
     }
 
-    // Bind input & resize listeners
+    // Bind input, context-loss & resize listeners
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.clearHeldInputs);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.renderer.domElement.addEventListener('pointerdown', this.handleCanvasPointerDown);
     this.renderer.domElement.addEventListener('contextmenu', this.handleContextMenu);
+    this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored);
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(this.container);
@@ -681,6 +692,18 @@ export class CombatEngine {
 
   private handleContextMenu = (e: MouseEvent) => {
     e.preventDefault();
+  };
+
+  private handleContextLost = (e: Event) => {
+    e.preventDefault();
+    cancelAnimationFrame(this.frameId);
+    clearTimeout(this.frameId);
+  };
+
+  private handleContextRestored = () => {
+    if (this.disposed) return;
+    this.renderer.render(this.scene, this.camera);
+    this.scheduleNextTick();
   };
 
   private handleVisibilityChange = () => {
@@ -1680,6 +1703,8 @@ export class CombatEngine {
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.renderer.domElement.removeEventListener('pointerdown', this.handleCanvasPointerDown);
     this.renderer.domElement.removeEventListener('contextmenu', this.handleContextMenu);
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
     this.resizeObserver.disconnect();
     this.clearEnemies();
     this.arena?.dispose();

@@ -270,7 +270,7 @@ export default function App() {
   const showVirtualPad = isMobileViewport || desktopVirtualPad;
 
   return (
-    <main className="relative w-full h-full overflow-hidden bg-[#0e0b09]">
+    <main className="relative w-full h-full min-h-dvh overflow-hidden bg-[#0e0b09]">
       {/* Isolated WebGL canvas container */}
       <div ref={canvasMountRef} className="fixed inset-0 w-full h-full" />
 
